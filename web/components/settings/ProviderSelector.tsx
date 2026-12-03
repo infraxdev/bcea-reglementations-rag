@@ -6,6 +6,8 @@ import { PROVIDERS, type Provider } from "@/lib/types";
 const PROVIDER_LABEL: Record<Provider, string> = {
   default: "Server default",
   ollama: "Ollama",
+  qwen: "Qwen (vLLM)",
+  kimi: "Kimi (vLLM)",
   openai: "OpenAI",
   anthropic: "Anthropic",
 };

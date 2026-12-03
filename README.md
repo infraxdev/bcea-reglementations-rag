@@ -186,6 +186,25 @@ Crawled files and manifests live in the `crawl_data` and `job_metadata` volumes,
 by the api and worker containers. Ollama is reached on the host at
 `host.docker.internal:11434`.
 
+### Standalone demo API image (presentations)
+
+`docker/demo/Dockerfile` is a standalone API image that needs no queue infrastructure.
+Crawl/ingest jobs run inside the API process (`JOB_QUEUE_BACKEND=inprocess`, state in
+memory), so there is no SQS, DynamoDB or worker. Qdrant, Ollama and the web UI run
+separately; by default the API expects Kubernetes Services named `qdrant` and `ollama`.
+It is for demos only: run **one replica** (job status lives in memory and is lost when
+the pod restarts).
+
+```bash
+# eksctl nodes are x86 by default; build for amd64 even from an Apple Silicon Mac
+docker buildx build --platform linux/amd64 -f docker/demo/Dockerfile \
+  -t <dockerhub-user>/bceao-rag-demo:<tag> --push .
+
+# local run against host services
+docker run -p 8000:8000 -e QDRANT_URL=http://host.docker.internal:6333 \
+  -e OLLAMA_BASE_URL=http://host.docker.internal:11434 <dockerhub-user>/bceao-rag-demo:<tag>
+```
+
 ## Example: crawl to local disk
 
 ```bash

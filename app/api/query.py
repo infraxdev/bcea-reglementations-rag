@@ -26,7 +26,7 @@ class QueryRequest(BaseModel):
     # `history_summary`. None on the first turn of a conversation.
     history_summary: str | None = None
     # Optional per-request overrides of GENERATION_PROVIDER/GENERATION_MODEL — lets a
-    # caller A/B Qwen (ollama) vs. ChatGPT (openai) vs. Claude (anthropic) without
+    # caller A/B Qwen (ollama / qwen on vLLM) vs. Kimi (kimi) vs. ChatGPT (openai) vs. Claude (anthropic) without
     # restarting the server. Omit both to use the server's configured default.
     provider: str | None = None
     model: str | None = None

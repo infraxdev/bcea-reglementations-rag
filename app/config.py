@@ -46,6 +46,13 @@ class GenerationSettings:
     ollama_base_url: str
     openai_api_key: str | None
     anthropic_api_key: str | None
+    # Self-hosted vLLM servers (OpenAI-compatible API, base URL ending in /v1), e.g. the
+    # in-cluster Services from docker/demo/llm/. None = that provider isn't available.
+    qwen_base_url: str | None
+    kimi_base_url: str | None
+    # Per-request timeout (seconds) for the Ollama and OpenAI-compatible clients. Raise it
+    # when the model runs on CPU (docker/demo/llm/qwen-cpu.yaml), where answers can take minutes.
+    request_timeout: float
 
 
 @dataclass(frozen=True)
@@ -83,6 +90,9 @@ def get_generation_settings() -> GenerationSettings:
         ollama_base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
         openai_api_key=os.environ.get("OPENAI_API_KEY") or None,
         anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY") or None,
+        qwen_base_url=os.environ.get("QWEN_BASE_URL") or None,
+        kimi_base_url=os.environ.get("KIMI_BASE_URL") or None,
+        request_timeout=float(os.environ.get("LLM_REQUEST_TIMEOUT") or 120),
     )
 
 

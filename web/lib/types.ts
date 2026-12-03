@@ -65,5 +65,5 @@ export interface ConversationMessage extends ChatTurn {
   pending?: boolean;
 }
 
-export const PROVIDERS = ["default", "ollama", "openai", "anthropic"] as const;
+export const PROVIDERS = ["default", "ollama", "qwen", "kimi", "openai", "anthropic"] as const;
 export type Provider = (typeof PROVIDERS)[number];
