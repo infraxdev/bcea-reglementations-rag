@@ -28,7 +28,14 @@ RUN npm run build
 # ---------------------------------------------------------------------------
 # runtime: nginx serving the static files, running as non-root on port 8080
 # ---------------------------------------------------------------------------
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
+
+# Apply Alpine security fixes that postdate the base image's last rebuild, so the
+# Trivy gate in CI (HIGH/CRITICAL, fixable) doesn't fail on stale OS packages.
+# The base image runs as uid 101; switch to root only for the upgrade.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 
 # The official image runs envsubst over /etc/nginx/templates/*.template at startup and
 # writes the result to /etc/nginx/conf.d/. API_UPSTREAM is the backend base URL:

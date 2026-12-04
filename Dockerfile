@@ -36,7 +36,8 @@ COPY requirements.txt .
 # ever comes back (e.g. a dependency pinning a torch version the CPU index lacks).
 # --retries/--timeout: still a large download; one dropped connection shouldn't fail it.
 ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
-RUN pip install --no-cache-dir --retries 10 --timeout 120 --upgrade pip \
+# setuptools/wheel: the base image ships stale copies that Trivy flags (HIGH, fixable).
+RUN pip install --no-cache-dir --retries 10 --timeout 120 --upgrade pip setuptools wheel \
   && pip install --no-cache-dir --retries 10 --timeout 120 --index-url "${TORCH_INDEX_URL}" torch torchvision \
   && pip install --no-cache-dir --retries 10 --timeout 120 -r requirements.txt \
   && python -c "import torch; assert torch.version.cuda is None, f'CUDA torch installed: {torch.__version__}'; print('torch', torch.__version__)"
@@ -68,17 +69,25 @@ RUN python warm_models.py && rm warm_models.py
 # ---------------------------------------------------------------------------
 FROM python:${PYTHON_VERSION}-slim AS runtime
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# apt-get upgrade: apply Debian security fixes that postdate the base image's last
+# rebuild, so the Trivy gate in CI (HIGH/CRITICAL) doesn't fail on stale OS packages.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+  && apt-get install -y --no-install-recommends \
     libgl1 \
     libglib2.0-0 \
     curl \
     ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
+  && python -m pip uninstall -y pip setuptools wheel \
   && useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser
 
 # From `models`, not `deps`: same packages plus RapidOCR's downloaded models.
 COPY --from=models /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
 COPY --from=deps /usr/local/bin /usr/local/bin
+# The base image's pip/setuptools/wheel were removed above, so the upgraded ones copied
+# from `deps` don't sit beside stale dist-info dirs. pip itself isn't needed at runtime,
+# and its vendored SBOM (pip/_vendor/bom.cdx.json) lists an old setuptools Trivy flags.
+RUN python -m pip uninstall -y pip
 # --chown at copy time: a later `RUN chown -R` would rewrite every file into a new layer,
 # storing the multi-GB model caches twice.
 COPY --from=models --chown=appuser:appuser /opt/fastembed_cache /opt/fastembed_cache

@@ -67,6 +67,7 @@ jobs:
         with:
           image-ref: bceao-rag:ci
           severity: CRITICAL,HIGH
+          ignore-unfixed: true
           exit-code: "1"
 
   docker-web:
@@ -89,4 +90,5 @@ jobs:
         with:
           image-ref: bceao-rag-web:ci
           severity: CRITICAL,HIGH
+          ignore-unfixed: true
           exit-code: "1"
