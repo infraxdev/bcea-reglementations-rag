@@ -4,7 +4,7 @@ import hashlib
 import re
 
 from .interfaces import Chunker
-from .models import DocChunk, ParsedDocument, ParsedPage
+from .models import DocChunk, ParsedDocument
 
 _PARAGRAPH_SPLIT = re.compile(r"\n\s*\n+")
 

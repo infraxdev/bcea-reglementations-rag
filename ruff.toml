@@ -1,0 +1,11 @@
+# Ruff config for the Python backend. Keep the CI-pinned ruff version
+# (.github/workflows/ci.yaml) in step with this file when upgrading.
+target-version = "py311"
+line-length = 120
+
+[lint]
+extend-ignore = [
+  # The crawler/ingestion/router deliberately catch broad exceptions so one bad
+  # page, document or LLM call degrades gracefully instead of failing the job.
+  "BLE001",
+]

@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -72,7 +72,7 @@ async def _resolve_canonical(client: httpx.AsyncClient, url: str) -> str | None:
 
 async def run_crawl(req: CrawlRequest) -> CrawlResult:
     job_id = req.job_id or uuid4().hex
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     start_time = time.monotonic()
 
     storage = build_storage(req.storage_backend, job_id)
@@ -223,7 +223,8 @@ async def run_crawl(req: CrawlRequest) -> CrawlResult:
                     tmp_path = Path(tmp_name)
                     size = 0
                     truncated = False
-                    with open(fd, "wb") as f:
+                    # Local temp-file writes are fast compared with the network stream feeding them.
+                    with open(fd, "wb") as f:  # noqa: ASYNC230
                         async for chunk in resp.aiter_bytes(1 << 16):
                             size += len(chunk)
                             if max_bytes and size > max_bytes:
@@ -314,7 +315,7 @@ async def run_crawl(req: CrawlRequest) -> CrawlResult:
             w.cancel()
         await asyncio.gather(*workers, return_exceptions=True)
 
-    finished_at = datetime.now(timezone.utc)
+    finished_at = datetime.now(UTC)
     status = "completed" if stats.resources_failed == 0 else "completed_with_errors"
     return CrawlResult(
         job_id=job_id,

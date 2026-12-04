@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from ..crawler.job_store import load_job_result
 from ..crawler.models import CrawlResult, ResourceRecord, ResourceStatus, ResourceType
 from . import progress as progress_store
-from .chunk import SemanticChunker, SimpleChunker
+from .chunk import SemanticChunker
 from .embed import FastEmbedEmbedder
 from .interfaces import Chunker, Embedder, Normalizer, Parser
 from .models import IndexResult

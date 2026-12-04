@@ -29,7 +29,7 @@ _SYSTEM_PREAMBLE = (
 # prose — this one-shot example is what pushed BasicPolicyGate's citation check from
 # failing to passing in testing. Clearly delimited and marked "illustrative" so the model
 # doesn't mistake it for real context to cite from.
-_EXAMPLE = """Example (illustrative only, not real context):
+_EXAMPLE = f"""Example (illustrative only, not real context):
 Context:
 [1] Article 12 : Le capital social minimum des banques est fixé à 20 milliards de francs CFA.
 
@@ -47,8 +47,8 @@ Sources:
 [1] Loi bancaire, article 12 — https://example.org/loi-bancaire.pdf
 
 Question: Quel est le nom de la plateforme de télédéclaration des réserves obligatoires ?
-Answer: {no_answer_marker} Les documents disponibles traitent du capital social minimum, pas d'une plateforme de télédéclaration.
---- End of examples ---""".format(no_answer_marker=NO_ANSWER_MARKER)
+Answer: {NO_ANSWER_MARKER} Les documents disponibles traitent du capital social minimum, pas d'une plateforme de télédéclaration.
+--- End of examples ---"""
 
 
 _GENERAL_SYSTEM = (

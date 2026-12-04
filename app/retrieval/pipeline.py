@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from .hybrid_search import HybridSearcher
-from .interfaces import QueryRouter, QueryRewriter, Reranker
+from .interfaces import QueryRewriter, QueryRouter, Reranker
 from .models import ChatTurn, RetrievalResult
 from .prompt_assembly import assemble_user_message
 from .rerank import CrossEncoderReranker

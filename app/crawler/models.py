@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl
 
@@ -65,7 +65,7 @@ class CrawlRequest(BaseModel):
     timeout_seconds: float = Field(20, ge=1, le=120, description="Per-request timeout.")
     respect_robots_txt: bool = True
     user_agent: str = "BCEAORegScraper/1.0 (+RAG ingestion bot)"
-    max_resource_size_mb: Optional[float] = Field(
+    max_resource_size_mb: float | None = Field(
         500, ge=1, description="Skip files larger than this. Set to null for no limit."
     )
     storage_backend: Literal["local", "s3"] = Field(
@@ -75,7 +75,7 @@ class CrawlRequest(BaseModel):
         "environment variables (LOCAL_STORAGE_BASE_DIR, or S3_BUCKET/S3_ENDPOINT_URL/S3_REGION/"
         "S3_ACCESS_KEY/S3_SECRET_KEY/S3_PREFIX/S3_USE_SSL) — no credentials or paths are accepted here.",
     )
-    job_id: Optional[str] = Field(None, description="Optional custom job id; a UUID is generated if omitted.")
+    job_id: str | None = Field(None, description="Optional custom job id; a UUID is generated if omitted.")
 
 
 class ResourceRecord(BaseModel):
@@ -83,14 +83,14 @@ class ResourceRecord(BaseModel):
     final_url: str
     depth: int
     resource_type: ResourceType
-    content_type: Optional[str] = None
+    content_type: str | None = None
     status: ResourceStatus
-    storage_location: Optional[str] = None
-    extracted_text_location: Optional[str] = None
-    title: Optional[str] = None
-    sha256: Optional[str] = None
-    size_bytes: Optional[int] = None
-    error: Optional[str] = None
+    storage_location: str | None = None
+    extracted_text_location: str | None = None
+    title: str | None = None
+    sha256: str | None = None
+    size_bytes: int | None = None
+    error: str | None = None
 
 
 class CrawlStats(BaseModel):

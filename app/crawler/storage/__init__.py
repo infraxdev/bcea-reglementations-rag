@@ -5,7 +5,7 @@ from .base import StorageBackend
 from .local import LocalStorage
 from .s3 import S3Storage
 
-__all__ = ["StorageBackend", "LocalStorage", "S3Storage", "build_storage"]
+__all__ = ["LocalStorage", "S3Storage", "StorageBackend", "build_storage"]
 
 
 def build_storage(backend: str, job_id: str) -> StorageBackend:

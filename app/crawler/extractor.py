@@ -11,7 +11,7 @@ def extract_html(html: str, url: str) -> tuple[str | None, str | None]:
         soup = BeautifulSoup(html, "lxml")
         if soup.title and soup.title.string:
             title = soup.title.string.strip()
-    except Exception:
+    except Exception:  # noqa: S110 - title is optional; fall back to None
         pass
 
     text = trafilatura.extract(
