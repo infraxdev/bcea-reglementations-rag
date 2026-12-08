@@ -261,10 +261,12 @@ revisiting only if this grows into a multi-cluster fleet needing metric federati
   table. Modules: `vpc`, `eks`, `karpenter`, `s3`, `dynamodb`, `sqs`, `iam` (IRSA
   roles), `secrets`.
 - GitHub Actions: PR → lint/test (pytest, eslint) + build + Trivy scan; merge to
-  `main` → push to ECR (tag = git SHA) → GitOps sync. Recommend **Argo CD** reading a
+  `dev` → push to the nonprod ECR (tag = git SHA) → GitOps sync to the dev cluster;
+  merge `dev` into `releases` → push to the prod ECR → GitOps sync to the prod cluster
+  (each cluster's Argo CD tracks its own branch; see infra/README.md). Recommend **Argo CD** reading a
   separate `-deploy` repo for auditability of what's running in prod at any time —
   valuable given the institutional context.
-- Manual approval gate before prod promotion.
+- Manual approval gate before prod deploys (`prod` GitHub Environment reviewers).
 
 ## 11. Rough cost shape (prod, steady state, eu-west-3, excluding LLM API usage)
 

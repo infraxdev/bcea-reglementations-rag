@@ -1,9 +1,13 @@
-name: Promote
+name: Promote / pin image
 
-# Manual promotion to staging or prod — never automatic from a push, unlike dev
-# (cd.yaml). The `prod` GitHub Environment should have a required-reviewers protection
-# rule configured in repo settings so this becomes the manual approval gate
-# docs/aws-architecture.md §10 calls for.
+# Manually points an environment at an image tag that already exists in its ECR.
+#   staging: promote a tag built by the dev pipeline (nonprod account ECR). Commits to
+#            `dev`, the branch the staging cluster's Argo CD tracks.
+#   prod:    pin/roll back to a tag previously built from `releases` (prod account ECR).
+#            Commits to `releases`. Normal prod deploys happen automatically on push to
+#            `releases` (cd.yaml / cd-web.yaml); this is for rollbacks.
+# Runs under the target GitHub Environment, so prod waits for its required reviewers and
+# uses the prod account's environment-scoped AWS_CI_ROLE_ARN.
 
 on:
   workflow_dispatch:
@@ -14,11 +18,11 @@ on:
         type: choice
         options: [staging, prod]
       image_tag:
-        description: Git SHA tag of bceao-rag (api + worker) to promote, as pushed by cd.yaml. Leave empty to skip.
+        description: Git SHA tag of bceao-rag (api + worker). Leave empty to skip.
         required: false
         type: string
       web_image_tag:
-        description: Git SHA tag of bceao-rag-web to promote, as pushed by cd-web.yaml. Leave empty to skip.
+        description: Git SHA tag of bceao-rag-web. Leave empty to skip.
         required: false
         type: string
 
@@ -26,12 +30,17 @@ permissions:
   id-token: write
   contents: write
 
+concurrency:
+  group: promote-${{ inputs.environment }}
+  cancel-in-progress: false
+
 jobs:
   promote:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     env:
       ENV_NAME: ${{ inputs.environment }}
+      BRANCH: ${{ inputs.environment == 'prod' && 'releases' || 'dev' }}
       API_TAG: ${{ inputs.image_tag }}
       WEB_TAG: ${{ inputs.web_image_tag }}
     steps:
@@ -43,6 +52,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.BRANCH }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: aws-actions/configure-aws-credentials@v4
@@ -52,6 +62,11 @@ jobs:
 
       - uses: aws-actions/amazon-ecr-login@v2
         id: ecr
+
+      - name: Check the tags exist in this account's ECR
+        run: |
+          [ -z "$API_TAG" ] || aws ecr describe-images --repository-name bceao-rag --image-ids imageTag="$API_TAG" > /dev/null
+          [ -z "$WEB_TAG" ] || aws ecr describe-images --repository-name bceao-rag-web --image-ids imageTag="$WEB_TAG" > /dev/null
 
       - name: Promote api + worker
         if: inputs.image_tag != ''
@@ -82,4 +97,5 @@ jobs:
           [ -n "$API_TAG" ] && msg="$msg bceao-rag:$API_TAG"
           [ -n "$WEB_TAG" ] && msg="$msg bceao-rag-web:$WEB_TAG"
           git diff --cached --quiet || git commit -m "$msg"
-          git push
+          git pull --rebase origin "$BRANCH"
+          git push origin "HEAD:$BRANCH"

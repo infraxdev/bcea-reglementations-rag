@@ -9,9 +9,15 @@
 #
 #   role          used by                              trusted `sub`              permissions
 #   ------------  -----------------------------------  -------------------------  ---------------------
-#   ci            cd.yaml, cd-web.yaml, promote.yaml   main branch, environments  push/pull the 2 ECR repos
-#   tf-plan       terraform.yaml `plan` (PRs)          pull_request               read-only + state lock
-#   tf-apply      terraform.yaml `apply` (push main)   environments               AdministratorAccess
+#   ci            build-deploy.yaml, promote.yaml      main branch, environments  push/pull the ECR repos (images + build caches)
+#   tf-plan       terraform.yaml `plan` (PRs),         pull_request               read-only + state lock
+#                 ci.yaml docker jobs (PRs)                                       + pull the build caches
+#   tf-apply      terraform.yaml `apply` (push)        environments               AdministratorAccess
+#
+# Every CI job that touches AWS outside a PR declares `environment: <name>`, so in
+# practice only the environment subs are used (the main-branch sub is a leftover).
+# Apply this in each account with github_environments narrowed to that account's
+# environments (nonprod: ["dev", "staging"], prod: ["prod"]).
 #
 # tf-apply is only assumable from jobs that declare `environment: <name>`, so the GitHub
 # Environment protection rules (required reviewers on prod) gate the admin role. A PR
@@ -28,17 +34,36 @@ locals {
     : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${local.github_oidc_url}"
   )
 
-  github_sub_prefix       = "repo:${var.github_repository}"
-  github_sub_main         = "${local.github_sub_prefix}:ref:refs/heads/main"
-  github_sub_pull_request = "${local.github_sub_prefix}:pull_request"
-  github_sub_environments = [
-    for env in var.github_environments : "${local.github_sub_prefix}:environment:${env}"
+  # GitHub puts the repo in `sub` either as "<org>/<repo>" or, with numeric IDs, as
+  # "<org>@<org_id>/<repo>@<repo_id>" (what this repo's tokens carry, per CloudTrail).
+  # Matched with StringLike, names exact and only the IDs wildcarded:
+  #   - "infraxdev@*" can't match another org ("infraxdev-x@..."): the literal "@"
+  #     right after the name ends it, and GitHub names can't contain "@" or "/".
+  #   - same for "/<repo>@*": no other repo name ends up matching.
+  # The suffix (environment, pull_request, ref) is never wildcarded: it is what ties
+  # each role to its GitHub Environment protection rules.
+  github_owner     = split("/", var.github_repository)[0]
+  github_repo_name = split("/", var.github_repository)[1]
+
+  github_sub_prefixes = [
+    "repo:${var.github_repository}",
+    "repo:${local.github_owner}@*/${local.github_repo_name}@*",
   ]
+
+  github_sub_main         = [for p in local.github_sub_prefixes : "${p}:ref:refs/heads/main"]
+  github_sub_pull_request = [for p in local.github_sub_prefixes : "${p}:pull_request"]
+  github_sub_environments = flatten([
+    for p in local.github_sub_prefixes : [
+      for env in var.github_environments : "${p}:environment:${env}"
+    ]
+  ])
 
   ecr_repository_arns = [
     for name in var.ecr_repository_names :
     "arn:aws:ecr:${var.region}:${data.aws_caller_identity.current.account_id}:repository/${name}"
   ]
+
+  ecr_buildcache_arns = [for arn in local.ecr_repository_arns : arn if endswith(arn, "-buildcache")]
 }
 
 # One provider per AWS account. If the account already has one for GitHub (another
@@ -61,8 +86,8 @@ resource "aws_iam_openid_connect_provider" "github" {
 
 data "aws_iam_policy_document" "github_trust" {
   for_each = {
-    ci       = concat([local.github_sub_main], local.github_sub_environments)
-    tf-plan  = [local.github_sub_pull_request]
+    ci       = concat(local.github_sub_main, local.github_sub_environments)
+    tf-plan  = local.github_sub_pull_request
     tf-apply = local.github_sub_environments
   }
 
@@ -81,7 +106,7 @@ data "aws_iam_policy_document" "github_trust" {
     }
 
     condition {
-      test     = "StringEquals"
+      test     = "StringLike"
       variable = "${local.github_oidc_url}:sub"
       values   = each.value
     }
@@ -148,6 +173,32 @@ resource "aws_iam_role_policy" "github_tf_plan_state" {
   name   = "tfstate-lock"
   role   = aws_iam_role.github_tf_plan.id
   policy = data.aws_iam_policy_document.github_tf_plan_state.json
+}
+
+# PR builds in ci.yaml reuse the layer caches CD writes (--cache-from only, never
+# --cache-to): the ci role can't be used from PRs, because it can push images.
+data "aws_iam_policy_document" "github_tf_plan_buildcache" {
+  statement {
+    sid       = "EcrLogin"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid = "BuildCachePull"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer",
+    ]
+    resources = local.ecr_buildcache_arns
+  }
+}
+
+resource "aws_iam_role_policy" "github_tf_plan_buildcache" {
+  name   = "ecr-buildcache-pull"
+  role   = aws_iam_role.github_tf_plan.id
+  policy = data.aws_iam_policy_document.github_tf_plan_buildcache.json
 }
 
 # --- tf-apply: creates VPC/EKS/IAM/..., so effectively admin; gated by environments ---
