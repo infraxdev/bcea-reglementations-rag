@@ -34,12 +34,29 @@ locals {
     : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${local.github_oidc_url}"
   )
 
-  github_sub_prefix       = "repo:${var.github_repository}"
-  github_sub_main         = "${local.github_sub_prefix}:ref:refs/heads/main"
-  github_sub_pull_request = "${local.github_sub_prefix}:pull_request"
-  github_sub_environments = [
-    for env in var.github_environments : "${local.github_sub_prefix}:environment:${env}"
+  # GitHub puts the repo in `sub` either as "<org>/<repo>" or, with numeric IDs, as
+  # "<org>@<org_id>/<repo>@<repo_id>" (what this repo's tokens carry, per CloudTrail).
+  # Matched with StringLike, names exact and only the IDs wildcarded:
+  #   - "infraxdev@*" can't match another org ("infraxdev-x@..."): the literal "@"
+  #     right after the name ends it, and GitHub names can't contain "@" or "/".
+  #   - same for "/<repo>@*": no other repo name ends up matching.
+  # The suffix (environment, pull_request, ref) is never wildcarded: it is what ties
+  # each role to its GitHub Environment protection rules.
+  github_owner     = split("/", var.github_repository)[0]
+  github_repo_name = split("/", var.github_repository)[1]
+
+  github_sub_prefixes = [
+    "repo:${var.github_repository}",
+    "repo:${local.github_owner}@*/${local.github_repo_name}@*",
   ]
+
+  github_sub_main         = [for p in local.github_sub_prefixes : "${p}:ref:refs/heads/main"]
+  github_sub_pull_request = [for p in local.github_sub_prefixes : "${p}:pull_request"]
+  github_sub_environments = flatten([
+    for p in local.github_sub_prefixes : [
+      for env in var.github_environments : "${p}:environment:${env}"
+    ]
+  ])
 
   ecr_repository_arns = [
     for name in var.ecr_repository_names :
@@ -69,8 +86,8 @@ resource "aws_iam_openid_connect_provider" "github" {
 
 data "aws_iam_policy_document" "github_trust" {
   for_each = {
-    ci       = concat([local.github_sub_main], local.github_sub_environments)
-    tf-plan  = [local.github_sub_pull_request]
+    ci       = concat(local.github_sub_main, local.github_sub_environments)
+    tf-plan  = local.github_sub_pull_request
     tf-apply = local.github_sub_environments
   }
 
@@ -89,7 +106,7 @@ data "aws_iam_policy_document" "github_trust" {
     }
 
     condition {
-      test     = "StringEquals"
+      test     = "StringLike"
       variable = "${local.github_oidc_url}:sub"
       values   = each.value
     }
