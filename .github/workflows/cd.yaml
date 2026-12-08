@@ -1,72 +1,35 @@
-name: CD (build + deploy to dev)
+name: CD (api + worker)
 
 # Builds the single image that serves both api and worker Deployments (repo root
-# Dockerfile), pushes it to ECR tagged by git SHA, then updates the dev overlay's image
-# reference and pushes that change back to main — Argo CD's `api`/`worker` Applications
-# (infra/kubernetes/argocd/apps/) auto-sync from there. staging/prod are promoted
-# explicitly via promote.yaml, never auto-deployed from a plain push to main.
+# Dockerfile) and deploys it:
+#   push to dev      -> dev cluster
+#   push to releases -> prod cluster (waits for the `prod` Environment's reviewers)
+# See build-deploy.yaml for how. staging is promoted by hand via promote.yaml.
 
 on:
   push:
-    branches: [main]
+    branches: [dev, releases]
     paths:
       - "app/**"
       - "docker/**"
       - "Dockerfile"
       - "requirements.txt"
+  workflow_dispatch: # rebuild + redeploy the current head of dev or releases
 
 permissions:
-  id-token: write # for OIDC federation to AWS — no static AWS keys in CI
-  contents: write # to commit the updated image tag back to main
+  id-token: write # for OIDC federation to AWS: no static AWS keys in CI
+  contents: write # to commit the updated image tag back to the branch
+
+concurrency:
+  group: cd-${{ github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
-    outputs:
-      image: ${{ steps.image.outputs.image }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
-          aws-region: eu-west-3
-
-      - uses: aws-actions/amazon-ecr-login@v2
-        id: ecr
-
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Build + push
-        id: image
-        env:
-          REPO: ${{ steps.ecr.outputs.registry }}/bceao-rag
-          TAG: ${{ github.sha }}
-        run: |
-          docker buildx build --push -t "$REPO:$TAG" .
-          echo "image=$REPO:$TAG" >> "$GITHUB_OUTPUT"
-
-  deploy-dev:
-    needs: build-and-push
-    runs-on: ubuntu-latest
-    environment: dev
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: ./.github/actions/set-image
-        with:
-          image: ${{ needs.build-and-push.outputs.image }}
-          overlay-paths: |
-            infra/kubernetes/apps/api/overlays/dev
-            infra/kubernetes/apps/worker/overlays/dev
-
-      - name: Commit + push
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add infra/kubernetes/apps/api/overlays/dev infra/kubernetes/apps/worker/overlays/dev
-          git diff --cached --quiet || git commit -m "deploy(dev): ${{ needs.build-and-push.outputs.image }}"
-          git pull --rebase # cd-web.yaml may have pushed a web image bump meanwhile
-          git push
+  deploy:
+    if: github.ref_name == 'dev' || github.ref_name == 'releases'
+    uses: ./.github/workflows/build-deploy.yaml
+    with:
+      environment: ${{ github.ref_name == 'releases' && 'prod' || 'dev' }}
+      ecr-repository: bceao-rag
+      context: .
+      overlay-apps: api worker

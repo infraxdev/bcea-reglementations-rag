@@ -1,23 +1,23 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: tempo
+  name: cert-manager
   namespace: argocd
 spec:
   project: default
   sources:
-    - repoURL: https://grafana.github.io/helm-charts
-      chart: tempo-distributed
-      targetRevision: "1.19.0"
+    - repoURL: https://charts.jetstack.io
+      chart: cert-manager
+      targetRevision: "v1.16.2"
       helm:
         valueFiles:
-          - $values/infra/kubernetes/addons/observability/tempo/values.yaml
+          - $values/infra/kubernetes/addons/cert-manager/values.yaml
     - repoURL: git@github.com:infraxdev/bcea-reglementations-rag.git
-      targetRevision: main
+      targetRevision: {{ .Values.targetRevision }}
       ref: values
   destination:
     server: https://kubernetes.default.svc
-    namespace: observability
+    namespace: cert-manager
   syncPolicy:
     automated:
       prune: true

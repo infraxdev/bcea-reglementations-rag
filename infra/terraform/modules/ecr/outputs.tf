@@ -17,3 +17,7 @@ output "web_repository_url" {
 output "web_repository_arn" {
   value = aws_ecr_repository.web.arn
 }
+
+output "buildcache_repository_urls" {
+  value = { for name, repo in aws_ecr_repository.buildcache : name => repo.repository_url }
+}

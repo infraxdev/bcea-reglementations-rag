@@ -1,23 +1,23 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: keda
+  name: aws-load-balancer-controller
   namespace: argocd
 spec:
   project: default
   sources:
-    - repoURL: https://kedacore.github.io/charts
-      chart: keda
-      targetRevision: "2.16.0"
+    - repoURL: https://aws.github.io/eks-charts
+      chart: aws-load-balancer-controller
+      targetRevision: "1.11.0"
       helm:
         valueFiles:
-          - $values/infra/kubernetes/addons/keda/values.yaml
+          - $values/infra/kubernetes/addons/aws-load-balancer-controller/values.yaml
     - repoURL: git@github.com:infraxdev/bcea-reglementations-rag.git
-      targetRevision: main
+      targetRevision: {{ .Values.targetRevision }}
       ref: values
   destination:
     server: https://kubernetes.default.svc
-    namespace: keda
+    namespace: kube-system
   syncPolicy:
     automated:
       prune: true

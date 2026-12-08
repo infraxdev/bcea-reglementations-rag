@@ -2,8 +2,8 @@ name: Set Kustomize image
 description: >
   Runs `kustomize edit set image` against one or more overlay directories, pointing an
   image placeholder (REPLACE_WITH_ECR_IMAGE_URI in infra/kubernetes/apps/{api,worker}/base/
-  deployment.yaml, REPLACE_WITH_WEB_ECR_IMAGE_URI in apps/web) at the just-built image. Shared by cd.yaml (dev) and promote.yaml
-  (staging/prod) so both paths stay in sync.
+  deployment.yaml, REPLACE_WITH_WEB_ECR_IMAGE_URI in apps/web) at the just-built image. Shared by build-deploy.yaml (dev/prod
+  CD) and promote.yaml (staging promotion, prod rollback) so both paths stay in sync.
 
 inputs:
   image:
