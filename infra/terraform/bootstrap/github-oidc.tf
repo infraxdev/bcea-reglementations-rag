@@ -9,9 +9,15 @@
 #
 #   role          used by                              trusted `sub`              permissions
 #   ------------  -----------------------------------  -------------------------  ---------------------
-#   ci            cd.yaml, cd-web.yaml, promote.yaml   main branch, environments  push/pull the 2 ECR repos
-#   tf-plan       terraform.yaml `plan` (PRs)          pull_request               read-only + state lock
-#   tf-apply      terraform.yaml `apply` (push main)   environments               AdministratorAccess
+#   ci            build-deploy.yaml, promote.yaml      main branch, environments  push/pull the ECR repos (images + build caches)
+#   tf-plan       terraform.yaml `plan` (PRs),         pull_request               read-only + state lock
+#                 ci.yaml docker jobs (PRs)                                       + pull the build caches
+#   tf-apply      terraform.yaml `apply` (push)        environments               AdministratorAccess
+#
+# Every CI job that touches AWS outside a PR declares `environment: <name>`, so in
+# practice only the environment subs are used (the main-branch sub is a leftover).
+# Apply this in each account with github_environments narrowed to that account's
+# environments (nonprod: ["dev", "staging"], prod: ["prod"]).
 #
 # tf-apply is only assumable from jobs that declare `environment: <name>`, so the GitHub
 # Environment protection rules (required reviewers on prod) gate the admin role. A PR
@@ -39,6 +45,8 @@ locals {
     for name in var.ecr_repository_names :
     "arn:aws:ecr:${var.region}:${data.aws_caller_identity.current.account_id}:repository/${name}"
   ]
+
+  ecr_buildcache_arns = [for arn in local.ecr_repository_arns : arn if endswith(arn, "-buildcache")]
 }
 
 # One provider per AWS account. If the account already has one for GitHub (another
@@ -148,6 +156,32 @@ resource "aws_iam_role_policy" "github_tf_plan_state" {
   name   = "tfstate-lock"
   role   = aws_iam_role.github_tf_plan.id
   policy = data.aws_iam_policy_document.github_tf_plan_state.json
+}
+
+# PR builds in ci.yaml reuse the layer caches CD writes (--cache-from only, never
+# --cache-to): the ci role can't be used from PRs, because it can push images.
+data "aws_iam_policy_document" "github_tf_plan_buildcache" {
+  statement {
+    sid       = "EcrLogin"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid = "BuildCachePull"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer",
+    ]
+    resources = local.ecr_buildcache_arns
+  }
+}
+
+resource "aws_iam_role_policy" "github_tf_plan_buildcache" {
+  name   = "ecr-buildcache-pull"
+  role   = aws_iam_role.github_tf_plan.id
+  policy = data.aws_iam_policy_document.github_tf_plan_buildcache.json
 }
 
 # --- tf-apply: creates VPC/EKS/IAM/..., so effectively admin; gated by environments ---

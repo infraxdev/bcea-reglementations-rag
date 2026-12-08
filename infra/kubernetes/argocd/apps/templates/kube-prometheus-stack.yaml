@@ -1,23 +1,23 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: cert-manager
+  name: kube-prometheus-stack
   namespace: argocd
 spec:
   project: default
   sources:
-    - repoURL: https://charts.jetstack.io
-      chart: cert-manager
-      targetRevision: "v1.16.2"
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: "65.5.0"
       helm:
         valueFiles:
-          - $values/infra/kubernetes/addons/cert-manager/values.yaml
+          - $values/infra/kubernetes/addons/observability/kube-prometheus-stack/values.yaml
     - repoURL: git@github.com:infraxdev/bcea-reglementations-rag.git
-      targetRevision: main
+      targetRevision: {{ .Values.targetRevision }}
       ref: values
   destination:
     server: https://kubernetes.default.svc
-    namespace: cert-manager
+    namespace: observability
   syncPolicy:
     automated:
       prune: true

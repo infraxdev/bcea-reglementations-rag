@@ -1,0 +1,3 @@
+# Overridden per cluster by ../bootstrap/<env>.yaml. Defaults are dev's.
+environment: dev # selects infra/kubernetes/apps/*/overlays/<environment>
+targetRevision: dev # git branch every in-repo source tracks

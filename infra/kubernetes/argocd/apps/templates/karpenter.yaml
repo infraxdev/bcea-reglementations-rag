@@ -1,23 +1,23 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: promtail
+  name: karpenter
   namespace: argocd
 spec:
   project: default
   sources:
-    - repoURL: https://grafana.github.io/helm-charts
-      chart: promtail
-      targetRevision: "6.16.4"
+    - repoURL: oci://public.ecr.aws/karpenter/karpenter
+      chart: karpenter
+      targetRevision: "1.1.0"
       helm:
         valueFiles:
-          - $values/infra/kubernetes/addons/observability/promtail/values.yaml
+          - $values/infra/kubernetes/addons/karpenter/values.yaml
     - repoURL: git@github.com:infraxdev/bcea-reglementations-rag.git
-      targetRevision: main
+      targetRevision: {{ .Values.targetRevision }}
       ref: values
   destination:
     server: https://kubernetes.default.svc
-    namespace: observability
+    namespace: karpenter
   syncPolicy:
     automated:
       prune: true

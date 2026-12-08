@@ -1,0 +1,122 @@
+name: Build + deploy (reusable)
+
+# Shared by cd.yaml (api + worker) and cd-web.yaml (web). Builds one image, pushes it to
+# the target environment's ECR tagged by git SHA, points that environment's Kustomize
+# overlays at it, and pushes the bump back to the branch that triggered the run. The
+# Argo CD instance on that environment's cluster tracks that branch
+# (infra/kubernetes/argocd/bootstrap/) and syncs the change.
+#
+# Branch -> environment mapping lives in the callers:
+#   dev      -> dev   (nonprod account)
+#   releases -> prod  (prod account)
+#
+# A single job (not build -> deploy) on purpose: the `prod` GitHub Environment has a
+# required-reviewers rule, and every job that references it waits for its own approval.
+# Declaring `environment:` here also means:
+#   - vars.AWS_CI_ROLE_ARN resolves to the environment-scoped value, so prod builds use
+#     the prod account's CI role and push to the prod account's ECR;
+#   - the OIDC token's `sub` is `repo:<org>/<repo>:environment:<env>`, which the ci
+#     role's trust policy already allows (infra/terraform/bootstrap/github-oidc.tf).
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: dev or prod
+        required: true
+        type: string
+      ecr-repository:
+        description: ECR repository name (bceao-rag or bceao-rag-web)
+        required: true
+        type: string
+      context:
+        description: Docker build context
+        required: true
+        type: string
+      placeholder:
+        description: Image name in the base manifests that kustomize replaces
+        required: false
+        type: string
+        default: REPLACE_WITH_ECR_IMAGE_URI
+      overlay-apps:
+        description: Space-separated app names under infra/kubernetes/apps/ whose <environment> overlay gets the new image
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      ENV_NAME: ${{ inputs.environment }}
+      APPS: ${{ inputs.overlay-apps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          aws-region: eu-west-3
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Image refs
+        id: image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REPO: ${{ inputs.ecr-repository }}
+        run: |
+          echo "image=$REGISTRY/$REPO:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "cache=$REGISTRY/$REPO-buildcache:$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
+      # Layer cache in ECR (<repo>-buildcache:<branch>, infra/terraform/modules/ecr), not
+      # the GitHub Actions cache: the api image's layers (torch, baked models) run to
+      # several GB per branch, past the 10 GB Actions cache quota. mode=max also caches
+      # the deps/models stages, so an app-only change rebuilds just the final COPY.
+      # image-manifest/oci-mediatypes: ECR rejects BuildKit's default cache manifest type.
+      # ignore-error: a failed cache write never fails a deploy.
+      - name: Build + push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.context }}
+          push: true
+          tags: ${{ steps.image.outputs.image }}
+          cache-from: type=registry,ref=${{ steps.image.outputs.cache }}
+          cache-to: type=registry,ref=${{ steps.image.outputs.cache }},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
+
+      - name: List overlays
+        id: overlays
+        run: |
+          {
+            echo "paths<<EOF"
+            for app in $APPS; do echo "infra/kubernetes/apps/$app/overlays/$ENV_NAME"; done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/set-image
+        with:
+          image: ${{ steps.image.outputs.image }}
+          placeholder: ${{ inputs.placeholder }}
+          overlay-paths: ${{ steps.overlays.outputs.paths }}
+
+      - name: Commit + push
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for app in $APPS; do git add "infra/kubernetes/apps/$app/overlays/$ENV_NAME"; done
+          git diff --cached --quiet || git commit -m "deploy($ENV_NAME): $IMAGE"
+          # The other CD workflow may have pushed an image bump to this branch meanwhile.
+          git pull --rebase origin "$BRANCH"
+          git push origin "HEAD:$BRANCH"

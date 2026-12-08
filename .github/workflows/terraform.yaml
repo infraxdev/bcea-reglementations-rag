@@ -1,11 +1,16 @@
 name: Terraform
 
+# Branch -> environments, same split as the app pipelines (cd.yaml):
+#   dev      -> dev, staging  (nonprod account)
+#   releases -> prod          (prod account)
+# PRs plan the environments of the branch they target; pushes apply them.
+
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, releases]
     paths: ["infra/terraform/**"]
   push:
-    branches: [main]
+    branches: [dev, releases]
     paths: ["infra/terraform/**"]
 
 permissions:
@@ -18,7 +23,7 @@ jobs:
     if: github.event_name == 'pull_request'
     strategy:
       matrix:
-        environment: [dev, staging, prod]
+        environment: ${{ fromJSON((github.base_ref || github.ref_name) == 'releases' && '["prod"]' || '["dev", "staging"]') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,7 +33,10 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
+          # PR jobs can't use a GitHub Environment (the tf-plan role trusts the
+          # pull_request `sub` only), so prod's plan role, which lives in the prod
+          # account, comes from its own repo variable.
+          role-to-assume: ${{ matrix.environment == 'prod' && vars.AWS_PROD_TF_PLAN_ROLE_ARN || vars.AWS_TF_PLAN_ROLE_ARN }}
           aws-region: eu-west-3
       - run: terraform init
       - run: terraform fmt -check -recursive ../../
@@ -42,8 +50,8 @@ jobs:
     if: github.event_name == 'push'
     strategy:
       matrix:
-        environment: [dev, staging, prod]
-      max-parallel: 1 # apply dev -> staging -> prod in order, never in parallel
+        environment: ${{ fromJSON((github.base_ref || github.ref_name) == 'releases' && '["prod"]' || '["dev", "staging"]') }}
+      max-parallel: 1 # apply dev -> staging in order, never in parallel
     runs-on: ubuntu-latest
     environment: ${{ matrix.environment }} # prod's GitHub Environment protection rule is the approval gate
     defaults:
@@ -54,6 +62,8 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
       - uses: aws-actions/configure-aws-credentials@v4
         with:
+          # Set as an environment-scoped variable on `prod` (prod account's role);
+          # dev/staging fall back to the repo-level one.
           role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
           aws-region: eu-west-3
       - run: terraform init
