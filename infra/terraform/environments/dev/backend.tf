@@ -2,7 +2,7 @@
 # is ever applied. dev+staging share the nonprod account/bucket in the common case;
 # swap the bucket name if you've split them further.
 terraform {
-  backend "local" {
+  backend "s3" {
     bucket         = "bceao-rag-tfstate-nonprod"
     key            = "dev/terraform.tfstate"
     region         = "eu-west-3"
