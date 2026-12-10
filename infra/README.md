@@ -86,19 +86,21 @@ infra/
    ```bash
    aws eks update-kubeconfig --name bceao-rag-dev --region eu-west-3
    ```
-5. **Namespaces** (owned here, not by any individual Helm/Kustomize app — see that
-   file's header comment):
+5. **Namespaces, Argo CD and the app-of-apps**, in one command, from
+   `infra/kubernetes/argocd/bootstrap/helmfile.yaml.gotmpl`:
    ```bash
-   kubectl apply -f infra/kubernetes/namespaces.yaml
-   ```
-6. **Argo CD itself**, then the app-of-apps that takes over from here:
-   ```bash
-   helm install argocd argo/argo-cd -n argocd -f infra/kubernetes/addons/argocd/values.yaml
    # Before this step: fill in every REPLACE_WITH_TERRAFORM_OUTPUT_* and
    # REPLACE_WITH_GIT_REPO_URL placeholder across infra/kubernetes/ — grep for them:
    grep -rl "REPLACE_WITH_" infra/kubernetes/
-   kubectl apply -f infra/kubernetes/argocd/bootstrap/dev.yaml   # or staging.yaml / prod.yaml
+   cd infra/kubernetes/argocd/bootstrap
+   helmfile -e dev sync   # or staging / prod
    ```
+   It applies `infra/kubernetes/namespaces.yaml` (namespaces are owned there, not by
+   any Helm/Kustomize app; see that file's header comment), installs Argo CD with
+   `infra/kubernetes/addons/argocd/values.yaml`, then applies the cluster's root
+   Application (`dev.yaml` / `staging.yaml` / `prod.yaml`). Re-running it is safe; to
+   upgrade Argo CD, bump the chart `version` there and sync again.
+
    Each cluster gets its own root Application: it renders
    `infra/kubernetes/argocd/apps/` (a small Helm chart) with that cluster's branch
    (`dev` for dev/staging, `releases` for prod) and overlay name. From here, every

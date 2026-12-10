@@ -1,0 +1,55 @@
+# Cluster bootstrap: everything that must exist before Argo CD can take over.
+# Run once per cluster, with kubectl pointed at it (infra/README.md bootstrap step 4):
+#   cd infra/kubernetes/argocd/bootstrap
+#   helmfile -e dev sync        # or staging / prod
+#
+# What it does, in order:
+#   1. presync  -> kubectl apply infra/kubernetes/namespaces.yaml (namespaces are owned
+#                  there, not by any chart; see that file's header comment)
+#   2. release  -> Argo CD (argo/argo-cd) with infra/kubernetes/addons/argocd/values.yaml
+#   3. postsync -> kubectl apply <env>.yaml, the root "app of apps" Application, which
+#                  then installs every other addon and app from infra/kubernetes/argocd/apps/
+#
+# Re-running is safe: the namespaces and root Application are applied idempotently, and
+# the release only changes when its version or values do. Argo CD is deliberately NOT
+# managed by the app-of-apps (see addons/argocd/values.yaml): bump it here and re-sync.
+#
+# Before the first sync, fill in every REPLACE_WITH_* placeholder under infra/kubernetes/:
+#   grep -rl "REPLACE_WITH_" infra/kubernetes/
+
+environments:
+  dev: {}
+  staging: {}
+  prod: {}
+
+---
+{{ if eq .Environment.Name "default" }}
+{{ fail "pick a cluster: helmfile -e dev|staging|prod sync" }}
+{{ end }}
+
+repositories:
+  - name: argo
+    url: https://argoproj.github.io/argo-helm
+
+helmDefaults:
+  wait: true
+  timeout: 600
+  atomic: true # roll back a failed first install instead of leaving a half-installed release
+
+releases:
+  - name: argocd
+    namespace: argocd
+    createNamespace: false # created by namespaces.yaml in the presync hook
+    chart: argo/argo-cd
+    version: 10.20.6 # Argo CD v3.6.4
+    values:
+      - ../../addons/argocd/values.yaml
+    hooks:
+      - events: ["presync"]
+        showlogs: true
+        command: kubectl
+        args: ["apply", "-f", "../../namespaces.yaml"]
+      - events: ["postsync"]
+        showlogs: true
+        command: kubectl
+        args: ["apply", "-f", "{{ .Environment.Name }}.yaml"]

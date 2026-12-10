@@ -1,8 +1,6 @@
-# helm repo add argo https://argoproj.github.io/argo-helm
-# helm install argocd argo/argo-cd -n argocd --create-namespace -f values.yaml
-#
-# Installed manually, once, before anything else — it's the thing that installs
-# everything else (infra/README.md's bootstrap step 6). Not itself managed by the
+# Installed by infra/kubernetes/argocd/bootstrap/helmfile.yaml.gotmpl
+# (`helmfile -e <env> sync`), once, before anything else — it's the thing that installs
+# everything else (infra/README.md's bootstrap step 5). The chart version is pinned there. Not itself managed by the
 # app-of-apps it then bootstraps, to avoid Argo CD needing to manage its own upgrade
 # mid-sync.
 
