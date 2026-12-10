@@ -71,10 +71,13 @@ infra/
    ```
    Note every output — the `kubernetes/` layer below is full of
    `REPLACE_WITH_TERRAFORM_OUTPUT_*` placeholders that these outputs fill in.
-3. **Populate the real secret values** — `infra/terraform/modules/secrets` only
-   creates the Secrets Manager *containers* (deliberately — see that module's
-   comment). Set the real `OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`QDRANT_API_KEY` values
-   out of band:
+3. **Secret values**: `infra/terraform/modules/secrets` creates the Secrets Manager
+   containers and seeds a first value once, at creation (never stored in Terraform
+   state; see that module's comment). `QDRANT_API_KEY` is generated at random;
+   `OPENAI_API_KEY`/`ANTHROPIC_API_KEY` come from `SEED_OPENAI_API_KEY`/
+   `SEED_ANTHROPIC_API_KEY` in the environment running `terraform apply` (CI maps them
+   from the GitHub Environment secrets `OPENAI_API_KEY`/`ANTHROPIC_API_KEY`), else
+   `REPLACE_ME`. To set or rotate a value later:
    ```bash
    aws secretsmanager put-secret-value \
      --secret-id bceao-rag/dev/OPENAI_API_KEY --secret-string "sk-..."

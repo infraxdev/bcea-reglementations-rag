@@ -68,3 +68,9 @@ jobs:
           aws-region: eu-west-3
       - run: terraform init
       - run: terraform apply -auto-approve
+        env:
+          # First-value seeds for modules/secrets (used only when a secret is first
+          # created; never overwrites an existing value). Set them as secrets on each
+          # GitHub Environment; unset ones fall back to generated / REPLACE_ME.
+          SEED_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SEED_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
