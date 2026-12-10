@@ -42,6 +42,10 @@ jobs:
       - run: terraform fmt -check -recursive ../../
       - run: terraform validate
       - run: terraform plan -no-color
+        env:
+          # Secret holds the bare IP (e.g. 203.0.113.10) so GitHub masks it anywhere
+          # it appears in the public logs. Fork PRs get no secrets, so they fail here.
+          TF_VAR_cluster_public_access_cidrs: '["${{ secrets.EKS_PUBLIC_ACCESS_IP }}/32"]'
         # Posting the plan output to the PR is left as a follow-up (e.g.
         # hashicorp/setup-terraform's own PR-comment recipe) — kept out of this
         # scaffold to avoid baking in a specific comment-formatting action choice.
@@ -69,6 +73,7 @@ jobs:
       - run: terraform init
       - run: terraform apply -auto-approve
         env:
+          TF_VAR_cluster_public_access_cidrs: '["${{ secrets.EKS_PUBLIC_ACCESS_IP }}/32"]'
           # First-value seeds for modules/secrets (used only when a secret is first
           # created; never overwrites an existing value). Set them as secrets on each
           # GitHub Environment; unset ones fall back to generated / REPLACE_ME.

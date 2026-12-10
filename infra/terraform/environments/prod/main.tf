@@ -20,15 +20,16 @@ module "vpc" {
 module "eks" {
   source = "../../modules/eks"
 
-  environment           = local.environment
-  cluster_version       = var.cluster_version
-  vpc_id                = module.vpc.vpc_id
-  private_subnet_ids    = module.vpc.private_subnet_ids
-  system_instance_types = var.system_instance_types
-  system_min_size       = 2
-  system_max_size       = 5
-  system_desired_size   = 2
-  tags                  = local.common_tags
+  environment                 = local.environment
+  cluster_version             = var.cluster_version
+  vpc_id                      = module.vpc.vpc_id
+  private_subnet_ids          = module.vpc.private_subnet_ids
+  cluster_public_access_cidrs = var.cluster_public_access_cidrs
+  system_instance_types       = var.system_instance_types
+  system_min_size             = 2
+  system_max_size             = 5
+  system_desired_size         = 2
+  tags                        = local.common_tags
 }
 
 module "storage" {
