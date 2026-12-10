@@ -1,6 +1,6 @@
 # Created by infra/terraform/bootstrap/ — dev+staging share the nonprod account/bucket.
 terraform {
-  backend "local" {
+  backend "s3" {
     bucket         = "bceao-rag-tfstate-nonprod"
     key            = "staging/terraform.tfstate"
     region         = "eu-west-3"

@@ -1,0 +1,8 @@
+# The app-of-apps rendered as a Helm chart so one set of Application manifests serves
+# every cluster: each cluster's root Application (../bootstrap/<env>.yaml) passes in
+# which branch to track and which Kustomize overlay to deploy.
+apiVersion: v2
+name: bceao-rag-apps
+description: Argo CD Applications for one bceao-rag cluster
+type: application
+version: 0.1.0

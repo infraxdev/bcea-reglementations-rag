@@ -27,3 +27,12 @@ variable "system_instance_types" {
   type    = list(string)
   default = ["m7g.large"]
 }
+
+# No default on purpose: the operator IP must not be committed. Supply it via
+#   export TF_VAR_cluster_public_access_cidrs='["<your-ip>/32"]'
+# or a gitignored *.auto.tfvars file.
+variable "cluster_public_access_cidrs" {
+  description = "CIDR blocks allowed to reach the EKS public API endpoint."
+  type        = list(string)
+  sensitive   = true
+}

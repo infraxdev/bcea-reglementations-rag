@@ -32,7 +32,36 @@ infra/
    gh variable set AWS_TF_APPLY_ROLE_ARN --body "$(terraform output -raw github_tf_apply_role_arn)"
    ```
    The `dev`, `staging` and `prod` GitHub Environments must exist in the repo settings:
-   the roles' trust policies are pinned to them.
+   the roles' trust policies are pinned to them. Prod lives in its own AWS account, so
+   after running bootstrap there, set its roles as **`prod` environment variables**
+   (they override the repo-level nonprod ones for jobs running under `prod`), plus
+   one repo variable for PR plans (PR jobs can't use an environment):
+   ```bash
+   gh variable set AWS_CI_ROLE_ARN       --env prod --body "<prod github_ci_role_arn>"
+   gh variable set AWS_TF_APPLY_ROLE_ARN --env prod --body "<prod github_tf_apply_role_arn>"
+   gh variable set AWS_PROD_TF_PLAN_ROLE_ARN        --body "<prod github_tf_plan_role_arn>"
+   ```
+   On the `prod` environment, add required reviewers and restrict deployment branches
+   to `releases`.
+
+   **Branches → clusters:**
+
+   | Branch | Deploys to | How |
+   |---|---|---|
+   | `dev` | dev (+ staging infra) | push → `cd.yaml` / `cd-web.yaml` build, push to nonprod ECR, bump `overlays/dev`; `terraform.yaml` applies dev + staging |
+   | `releases` | prod | push → same workflows, gated by the `prod` reviewers, push to prod ECR, bump `overlays/prod`; `terraform.yaml` applies prod |
+   | — | staging (app) | `promote.yaml` by hand: pins a dev-built tag in `overlays/staging` on `dev` |
+
+   Ship to prod by merging `dev` into `releases`. Roll prod back with `promote.yaml`
+   (environment `prod`, an older tag). The bot pushes image bumps straight to `dev`
+   and `releases`: if you protect those branches, let `github-actions[bot]` bypass the
+   pull-request rule.
+
+   **Docker layer cache:** CD builds read and write a BuildKit cache in ECR
+   (`bceao-rag-buildcache` / `bceao-rag-web-buildcache`, tag = branch, created by
+   `modules/ecr`), so unchanged layers (apt, pip/torch, baked models) aren't rebuilt.
+   PR builds in `ci.yaml` read the `dev` cache via the tf-plan role but never write it.
+   The first build in each account (dev, then prod) is cold.
 2. **Environment infra** — `infra/terraform/environments/<env>/`:
    ```bash
    cd infra/terraform/environments/dev
@@ -42,10 +71,13 @@ infra/
    ```
    Note every output — the `kubernetes/` layer below is full of
    `REPLACE_WITH_TERRAFORM_OUTPUT_*` placeholders that these outputs fill in.
-3. **Populate the real secret values** — `infra/terraform/modules/secrets` only
-   creates the Secrets Manager *containers* (deliberately — see that module's
-   comment). Set the real `OPENAI_API_KEY`/`ANTHROPIC_API_KEY`/`QDRANT_API_KEY` values
-   out of band:
+3. **Secret values**: `infra/terraform/modules/secrets` creates the Secrets Manager
+   containers and seeds a first value once, at creation (never stored in Terraform
+   state; see that module's comment). `QDRANT_API_KEY` is generated at random;
+   `OPENAI_API_KEY`/`ANTHROPIC_API_KEY` come from `SEED_OPENAI_API_KEY`/
+   `SEED_ANTHROPIC_API_KEY` in the environment running `terraform apply` (CI maps them
+   from the GitHub Environment secrets `OPENAI_API_KEY`/`ANTHROPIC_API_KEY`), else
+   `REPLACE_ME`. To set or rotate a value later:
    ```bash
    aws secretsmanager put-secret-value \
      --secret-id bceao-rag/dev/OPENAI_API_KEY --secret-string "sk-..."
@@ -65,11 +97,13 @@ infra/
    # Before this step: fill in every REPLACE_WITH_TERRAFORM_OUTPUT_* and
    # REPLACE_WITH_GIT_REPO_URL placeholder across infra/kubernetes/ — grep for them:
    grep -rl "REPLACE_WITH_" infra/kubernetes/
-   kubectl apply -f infra/kubernetes/argocd/bootstrap/app-of-apps.yaml
+   kubectl apply -f infra/kubernetes/argocd/bootstrap/dev.yaml   # or staging.yaml / prod.yaml
    ```
-   From here, every addon and app Argo CD manages
-   (`infra/kubernetes/argocd/apps/*.yaml`) syncs itself — adding a file to that
-   directory is enough to onboard something new.
+   Each cluster gets its own root Application: it renders
+   `infra/kubernetes/argocd/apps/` (a small Helm chart) with that cluster's branch
+   (`dev` for dev/staging, `releases` for prod) and overlay name. From here, every
+   addon and app Argo CD manages (`infra/kubernetes/argocd/apps/templates/*.yaml`)
+   syncs itself, and adding a template there onboards something new on every cluster.
 
 ## Layout reference
 

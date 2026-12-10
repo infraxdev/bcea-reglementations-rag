@@ -30,5 +30,5 @@ variable "create_github_oidc_provider" {
 variable "ecr_repository_names" {
   description = "ECR repositories the ci role may push to / pull from. Must match infra/terraform/modules/ecr."
   type        = list(string)
-  default     = ["bceao-rag", "bceao-rag-web"]
+  default     = ["bceao-rag", "bceao-rag-web", "bceao-rag-buildcache", "bceao-rag-web-buildcache"]
 }

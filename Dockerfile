@@ -41,9 +41,6 @@ RUN pip install --no-cache-dir --retries 10 --timeout 120 --upgrade pip setuptoo
   && pip install --no-cache-dir --retries 10 --timeout 120 --index-url "${TORCH_INDEX_URL}" torch torchvision \
   && pip install --no-cache-dir --retries 10 --timeout 120 -r requirements.txt \
   && python -c "import torch; assert torch.version.cuda is None, f'CUDA torch installed: {torch.__version__}'; print('torch', torch.__version__)"
-# Needed here (not just in the runtime stage) so the `models` stage below can import
-# app.ingestion.embed / app.retrieval.rerank's model-name constants.
-COPY app/ ./app/
 
 # ---------------------------------------------------------------------------
 # models: pre-download the fastembed/rerank ONNX weights and Docling's layout, table
@@ -61,6 +58,16 @@ ENV FASTEMBED_CACHE_PATH=/opt/fastembed_cache \
     HF_HOME=/opt/hf_home
 RUN mkdir -p "${FASTEMBED_CACHE_PATH}" "${HF_HOME}"
 
+# Only the modules docker/warm_models.py imports (model-name constants + DoclingParser and
+# what they import), not all of app/: copying app/ here would make every code change
+# invalidate this layer and re-download several GB of models on the next build. If the
+# warm-up starts importing another app module, add it here (the build fails loudly with
+# ModuleNotFoundError until you do).
+COPY app/__init__.py ./app/
+COPY app/ingestion/__init__.py app/ingestion/embed.py app/ingestion/interfaces.py \
+     app/ingestion/models.py app/ingestion/parse.py ./app/ingestion/
+COPY app/retrieval/__init__.py app/retrieval/rerank.py app/retrieval/interfaces.py \
+     app/retrieval/models.py ./app/retrieval/
 COPY docker/warm_models.py ./warm_models.py
 RUN python warm_models.py && rm warm_models.py
 

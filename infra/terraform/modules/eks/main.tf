@@ -16,7 +16,7 @@ module "eks" {
   subnet_ids               = var.private_subnet_ids
   control_plane_subnet_ids = var.private_subnet_ids
 
-#   cluster_endpoint_public_access  = var.environment != "prod"
+  #   cluster_endpoint_public_access  = var.environment != "prod"
   cluster_endpoint_public_access  = true
   cluster_endpoint_private_access = true
 

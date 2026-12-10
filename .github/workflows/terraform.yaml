@@ -1,11 +1,16 @@
 name: Terraform
 
+# Branch -> environments, same split as the app pipelines (cd.yaml):
+#   dev      -> dev, staging  (nonprod account)
+#   releases -> prod          (prod account)
+# PRs plan the environments of the branch they target; pushes apply them.
+
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, releases]
     paths: ["infra/terraform/**"]
   push:
-    branches: [main]
+    branches: [dev, releases]
     paths: ["infra/terraform/**"]
 
 permissions:
@@ -18,7 +23,7 @@ jobs:
     if: github.event_name == 'pull_request'
     strategy:
       matrix:
-        environment: [dev, staging, prod]
+        environment: ${{ fromJSON((github.base_ref || github.ref_name) == 'releases' && '["prod"]' || '["dev", "staging"]') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,12 +33,19 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
+          # PR jobs can't use a GitHub Environment (the tf-plan role trusts the
+          # pull_request `sub` only), so prod's plan role, which lives in the prod
+          # account, comes from its own repo variable.
+          role-to-assume: ${{ matrix.environment == 'prod' && vars.AWS_PROD_TF_PLAN_ROLE_ARN || vars.AWS_TF_PLAN_ROLE_ARN }}
           aws-region: eu-west-3
       - run: terraform init
       - run: terraform fmt -check -recursive ../../
       - run: terraform validate
       - run: terraform plan -no-color
+        env:
+          # Secret holds the bare IP (e.g. 203.0.113.10) so GitHub masks it anywhere
+          # it appears in the public logs. Fork PRs get no secrets, so they fail here.
+          TF_VAR_cluster_public_access_cidrs: '["${{ secrets.EKS_PUBLIC_ACCESS_IP }}/32"]'
         # Posting the plan output to the PR is left as a follow-up (e.g.
         # hashicorp/setup-terraform's own PR-comment recipe) — kept out of this
         # scaffold to avoid baking in a specific comment-formatting action choice.
@@ -42,8 +54,8 @@ jobs:
     if: github.event_name == 'push'
     strategy:
       matrix:
-        environment: [dev, staging, prod]
-      max-parallel: 1 # apply dev -> staging -> prod in order, never in parallel
+        environment: ${{ fromJSON((github.base_ref || github.ref_name) == 'releases' && '["prod"]' || '["dev", "staging"]') }}
+      max-parallel: 1 # apply dev -> staging in order, never in parallel
     runs-on: ubuntu-latest
     environment: ${{ matrix.environment }} # prod's GitHub Environment protection rule is the approval gate
     defaults:
@@ -54,7 +66,16 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
       - uses: aws-actions/configure-aws-credentials@v4
         with:
+          # Set as an environment-scoped variable on `prod` (prod account's role);
+          # dev/staging fall back to the repo-level one.
           role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
           aws-region: eu-west-3
       - run: terraform init
       - run: terraform apply -auto-approve
+        env:
+          TF_VAR_cluster_public_access_cidrs: '["${{ secrets.EKS_PUBLIC_ACCESS_IP }}/32"]'
+          # First-value seeds for modules/secrets (used only when a secret is first
+          # created; never overwrites an existing value). Set them as secrets on each
+          # GitHub Environment; unset ones fall back to generated / REPLACE_ME.
+          SEED_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SEED_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

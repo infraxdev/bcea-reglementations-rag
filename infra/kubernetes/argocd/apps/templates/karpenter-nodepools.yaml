@@ -7,8 +7,8 @@ spec:
   project: default
   source:
     repoURL: git@github.com:infraxdev/bcea-reglementations-rag.git
-    targetRevision: main
-    path: infra/kubernetes/addons/karpenter/nodepools/overlays/ENVIRONMENT
+    targetRevision: {{ .Values.targetRevision }}
+    path: infra/kubernetes/addons/karpenter/nodepools/overlays/{{ .Values.environment }}
   destination:
     server: https://kubernetes.default.svc
     namespace: karpenter

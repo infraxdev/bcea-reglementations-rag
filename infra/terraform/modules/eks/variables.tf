@@ -19,7 +19,11 @@ variable "private_subnet_ids" {
 variable "cluster_public_access_cidrs" {
   description = "CIDR blocks allowed to access the EKS cluster endpoint. Use this to restrict access to the cluster endpoint."
   type        = list(string)
-  default     = ["x.x.x.x/32"]
+
+  validation {
+    condition     = length(var.cluster_public_access_cidrs) > 0 && alltrue([for c in var.cluster_public_access_cidrs : can(cidrnetmask(c))])
+    error_message = "cluster_public_access_cidrs must be a non-empty list of valid IPv4 CIDR blocks (e.g. \"203.0.113.10/32\")."
+  }
 }
 
 variable "system_ami_type" {
