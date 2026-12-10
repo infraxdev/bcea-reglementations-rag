@@ -12,7 +12,7 @@ spec:
       helm:
         valueFiles:
           - $values/infra/kubernetes/addons/observability/promtail/values.yaml
-    - repoURL: git@github.com:infraxdev/bcea-reglementations-rag.git
+    - repoURL: https://github.com/infraxdev/bcea-reglementations-rag.git
       targetRevision: {{ .Values.targetRevision }}
       ref: values
   destination:
