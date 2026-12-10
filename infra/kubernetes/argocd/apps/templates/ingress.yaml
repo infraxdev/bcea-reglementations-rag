@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: git@github.com:infraxdev/bcea-reglementations-rag.git
+    repoURL: https://github.com/infraxdev/bcea-reglementations-rag.git
     targetRevision: {{ .Values.targetRevision }}
     path: infra/kubernetes/apps/ingress/base
   destination:

@@ -1,7 +1,6 @@
 # Root Application for the dev cluster (Argo CD's "app of apps" pattern). Installed once
-# on that cluster, after Argo CD itself (helm install argocd argo/argo-cd -n argocd
-# --create-namespace -f infra/kubernetes/addons/argocd/values.yaml):
-#   kubectl apply -f infra/kubernetes/argocd/bootstrap/dev.yaml
+# on that cluster, right after Argo CD itself, by the postsync hook of
+#   helmfile -e dev sync   (run from this folder; see helmfile.yaml.gotmpl)
 # It renders infra/kubernetes/argocd/apps/ (a Helm chart) from the `dev` branch, so every
 # addon and app on this cluster tracks `dev` and deploys its `overlays/dev`.
 # Adding a template under apps/templates/ onboards a new addon/app on every cluster;
@@ -18,7 +17,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: git@github.com:infraxdev/bcea-reglementations-rag.git
+    repoURL: https://github.com/infraxdev/bcea-reglementations-rag.git
     targetRevision: dev
     path: infra/kubernetes/argocd/apps
     helm:
