@@ -19,7 +19,7 @@ variable "private_subnet_ids" {
 variable "cluster_public_access_cidrs" {
   description = "CIDR blocks allowed to access the EKS cluster endpoint. Use this to restrict access to the cluster endpoint."
   type        = list(string)
-  default     = ["154.72.116.134/32"]
+  default     = ["x.x.x.x/32"]
 }
 
 variable "system_ami_type" {
